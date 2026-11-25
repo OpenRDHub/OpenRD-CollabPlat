@@ -4,7 +4,7 @@ import type { MockTask } from '../data/tasks'
 import { joinApplications, assignments, teamTimelines } from '../data/teams'
 import type { MockJoinApplication } from '../data/teams'
 import { users, currentUserId, getCurrentUser } from '../data/users'
-import { addSystemLog } from './admin'
+import { addSystemLog, hasMockPermission } from './admin'
 import { demands } from '../data/demands'
 import {
   successResponse,
@@ -112,7 +112,7 @@ loadPersistedAssignments()
 
 const MY_STAGE_MAP: Record<string, string> = {
   recruiting: 'pending',
-  team_ready: 'doing',
+  team_ready: 'pending',
   in_progress: 'doing',
   pending_acceptance: 'doing',
   completed: 'done',
@@ -120,11 +120,11 @@ const MY_STAGE_MAP: Record<string, string> = {
 }
 
 //「待处理(team_ready)」环节已移除：招募中组队完成后直接进入解决中
-//team_ready 仅为存量历史数据保留，界面上即「解决中」，故流转能力与 in_progress 一致
+//team_ready 仅为存量历史数据保留，界面上即「解决中」，流转能力与 in_progress 一致（含重新招募回退）
 const VALID_STATUS_TRANSITIONS: Record<string, string[]> = {
   recruiting: ['in_progress', 'closed'],
-  team_ready: ['in_progress', 'pending_acceptance', 'closed'],
-  in_progress: ['pending_acceptance', 'closed'],
+  team_ready: ['in_progress', 'pending_acceptance', 'recruiting', 'closed'],
+  in_progress: ['pending_acceptance', 'recruiting', 'closed'],
   pending_acceptance: ['completed', 'in_progress', 'closed'],
   completed: [],
   closed: [],
@@ -264,9 +264,18 @@ export const taskHandlers = [
     const body = (await request.json()) as Record<string, unknown>
     const task = tasks.find((t) => t.id === params.task_id)
     if (!task || task.is_deleted) return errorResponse('NOT_FOUND', '任务不存在', 404)
+    if (![task.owner_id, task.leader_id].includes(currentUserId) && !hasMockPermission('task:status')) {
+      return errorResponse('FORBIDDEN', '仅任务队长、负责人或拥有调整状态权限的用户可变更任务状态', 403)
+    }
     const nextStatus = body.status as string
     if (!(VALID_STATUS_TRANSITIONS[task.status] || []).includes(nextStatus)) {
       return errorResponse('INVALID_STATUS_TRANSITION', `不允许从 ${task.status} 变更到 ${nextStatus}`, 400)
+    }
+    if (['in_progress', 'team_ready'].includes(task.status) && nextStatus === 'recruiting') {
+      const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
+      if (!reason || reason.length > 500) return errorResponse('INVALID_REASON', '重新开放招募原因须为 1 至 500 个字符', 400)
+      addSystemLog({ module: 'task', action: 'task.reopen_recruitment', target: task.id,
+        result: 'success', risk_level: 'low', note: `${task.status} -> recruiting; ${task.team_status} -> forming; ${reason}` })
     }
     task.status = nextStatus
     task.team_status = ({
@@ -376,6 +385,11 @@ export const taskHandlers = [
   http.post('/api/v1/tasks/:task_id/join-applications', async ({ params, request }) => {
     const taskId = params.task_id as string
     const body = (await request.json()) as { role: string; skills?: string[]; reason?: string; message?: string }
+    const targetTask = tasks.find((t) => t.id === taskId)
+    // 与后端一致：仅 recruiting 与存量 team_ready 接受申请，普通 in_progress 拒绝
+    if (targetTask && !['recruiting', 'team_ready'].includes(targetTask.status)) {
+      return errorResponse('INVALID_TASK_STATUS', '当前任务状态不接受申请', 400)
+    }
     if (taskMembers.some((member) => member.task_id === taskId && member.user_id === currentUserId && member.status === 'active')) {
       return errorResponse('ALREADY_MEMBER', '已是任务成员', 409)
     }
@@ -421,13 +435,8 @@ export const taskHandlers = [
       }
       const task = tasks.find((t) => t.id === taskId)
       if (task) {
-        const activeCount = taskMembers.filter((m) => m.task_id === taskId && m.status === 'active').length
-        // 与后端 services/team.py 对齐：只要有 ≥1 名 active 成员，
-        // 「招募中/存量 team_ready」即进入「解决中」（此前 mock 以 4 名成员为阈值，与后端不一致）
-        if (activeCount >= 1 && ['recruiting', 'team_ready'].includes(task.status)) {
-          task.status = 'in_progress'
-          task.team_status = 'collaborating'
-        }
+        // #73：审批只处理成员关系，不自动推进任务状态；
+        // 结束招募由队长手动通过状态变更确认，任务保持 recruiting 继续接受申请。
         task.updated_at = new Date().toISOString()
         saveTasks()
       }

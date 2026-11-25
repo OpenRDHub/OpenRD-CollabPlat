@@ -1,6 +1,8 @@
 # 任务与团队状态联动
 
-任务状态变更接口（详情页及管理后台共用）和审批加入后的自动组队统一同步团队状态：
+任务状态变更接口（详情页及管理后台共用）统一同步团队状态。
+审批加入申请只处理成员关系，**不自动推进任务状态**（#73）：任务保持 recruiting 继续接受申请，
+结束招募由队长/负责人通过状态变更接口手动确认（含原因与审计）。
 
 | 任务状态 | 团队状态 |
 | --- | --- |
@@ -8,6 +10,14 @@
 | team_ready / in_progress / pending_acceptance | collaborating |
 | completed | accepted |
 | closed | ended |
+
+「待处理(team_ready)」环节已从流转中移除：招募中组队完成后直接进入解决中。
+存量 team_ready 任务在界面上显示为「解决中」，流转能力与 in_progress 完全一致
+（可推进待验收、可提交进度、可回退重新招募）。
+
+重新招募回退（#75）：`in_progress`（含存量 `team_ready`）→ `recruiting`，
+团队状态同步为 forming，需 1-500 字原因，与 `task.reopen_recruitment` 审计同事务提交；
+成员、分工、阶段、进度历史、附件和需求关联全部保留。
 
 项目阶段 `stage` 保持独立。完成不代表开源，关闭不代表验收通过。
 `ended` 存储于现有字符串字段，无需新增数据库列；前后端应一起发布。
@@ -77,6 +87,7 @@ python -m scripts.repair_task_team_status --apply
 | 详情页推进到「待验收」 | 允许（`team_ready` 与 `in_progress` 流转能力一致） |
 | 列表按「解决中」筛选 | 命中（筛选别名同时匹配 `team_ready`） |
 | 详情页「申请加入」 | 允许（后端与前端入口均已放行 `team_ready`） |
+| 详情页「重新招募」 | 允许（`team_ready` 与 `in_progress` 同样支持回退） |
 
 如需彻底清理，可在恢复任务后重跑本脚本，或直接将其状态推进为 `in_progress`。
 
@@ -86,7 +97,8 @@ python -m scripts.repair_task_team_status --apply
 
 ```sh
 python -m pytest tests/test_task_team_status.py tests/test_legacy_team_ready_compat.py \
-  tests/test_task_status_permission.py tests/test_team_membership_persistence.py
+  tests/test_task_status_permission.py tests/test_team_membership_persistence.py \
+  tests/isolated/test_task_reopen_recruitment.py
 ```
 
 本机无法运行 PostgreSQL（如 Docker 未启动）时，可用 SQLite 独立探针验证兼容行为，
@@ -96,17 +108,17 @@ python -m pytest tests/test_task_team_status.py tests/test_legacy_team_ready_com
 python -m scripts.verify_team_ready_compat
 ```
 
-探针在内存 SQLite 中复现三类场景并断言修复生效：状态流转接受、已删除筛选命中、
+探针在内存 SQLite 中复现历史任务场景并断言修复生效：状态流转接受、已删除筛选命中、
 脚本写入范围与幂等。退出码 0 表示全部通过。
 
 其中 `test_legacy_team_ready_compat.py` 覆盖兼容期关键路径：
 
 - 未迁移任务与「删除后恢复」的历史任务推进到「待验收」均返回 200；
 - 按「解决中」筛选（含 `deleted=true`）命中历史 `team_ready`，且不误召回「招募中」；
-- 加入申请接口接受 `team_ready`，且前端 `canApply` 不再只认「招募中」。
+- 加入申请接口接受 `recruiting`/`team_ready`、拒绝 `in_progress`，且前端 `canApply`
+  按后端原始状态（`rawStatus`）判断，不按显示标签放行。
 
-`test_task_team_status.py` 覆盖脚本的迁移与幂等性：
-
-- 预览模式不写入；
-- `--apply` 后状态与 `team_status` 同步、`stage` 不变；
-- 重复运行返回 0，不重复修改。
+`test_task_team_status.py` 覆盖脚本的迁移与幂等性（预览不写入、`--apply` 后状态与
+团队状态同步、`stage` 不变、终态任务 `status` 不变但 `team_status` 对齐、重复运行返回 0）；
+`tests/isolated/test_task_reopen_recruitment.py` 覆盖重新招募的权限、原因、历史保留与
+审计（含存量 `team_ready` 的回退路径）。

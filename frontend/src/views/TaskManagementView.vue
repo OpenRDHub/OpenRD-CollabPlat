@@ -34,12 +34,12 @@ interface EditForm {
   note: string
 }
 
-//「待处理(team_ready)」环节已移除：招募中组队完成后直接进入解决中。
-//team_ready 仅为存量历史数据保留，界面上即「解决中」，故流转能力与 in_progress 一致。
+//「待处理(team_ready)」环节已移除：招募中组队完成后直接进入解决中；
+// team_ready 仅为存量历史数据保留，界面上即「解决中」，流转能力与 in_progress 一致（含重新招募回退）
 const STATUS_TRANSITIONS: Record<string, string[]> = {
   recruiting: ['in_progress', 'closed'],
-  team_ready: ['in_progress', 'pending_acceptance', 'closed'],
-  in_progress: ['pending_acceptance', 'closed'],
+  team_ready: ['in_progress', 'pending_acceptance', 'recruiting', 'closed'],
+  in_progress: ['pending_acceptance', 'recruiting', 'closed'],
   pending_acceptance: ['completed', 'in_progress', 'closed'],
   completed: [],
   closed: [],
@@ -109,6 +109,7 @@ const editForm = ref<EditForm>({
   note: '',
 })
 
+//「待处理(team_ready)」环节已移除：状态选项不再提供「组队完成」
 const statusOptions = [
   { value: 'recruiting', label: '招募中' },
   { value: 'in_progress', label: '解决中' },
@@ -146,6 +147,12 @@ const statusFilterOptions = [{ value: 'all', label: '全部状态' }, ...statusO
 const teamStatusFilterOptions = [{ value: 'all', label: '全部团队' }, ...teamStatusOptions]
 
 const STATUS_LABEL = Object.fromEntries(statusOptions.map((item) => [item.value, item.label]))
+// 展示口径：存量 team_ready 归一为「解决中」，与筛选和统计保持一致
+const DISPLAY_STATUS: Record<string, string> = { ...STATUS_LABEL, team_ready: 'in_progress' }
+
+function displayStatus(status: string) {
+  return DISPLAY_STATUS[status] ?? status
+}
 const TEAM_STATUS_LABEL = Object.fromEntries(teamStatusOptions.map((item) => [item.value, item.label]))
 
 const ROLE_LABEL: Record<string, string> = {
@@ -166,7 +173,7 @@ const availableStatusOptions = computed(() => {
 
 const stats = computed(() => ({
   total: tasks.value.length,
-  active: tasks.value.filter((task) => ['in_progress', 'pending_acceptance', 'team_ready'].includes(task.status)).length,
+  active: tasks.value.filter((task) => ['in_progress', 'team_ready', 'pending_acceptance'].includes(task.status)).length,
   pending: tasks.value.filter((task) => task.status === 'recruiting').length,
   done: tasks.value.filter((task) => ['completed', 'closed'].includes(task.status)).length,
 }))
@@ -175,6 +182,7 @@ const filteredTasks = computed(() => {
   let list = tasks.value
 
   if (statusFilter.value !== 'all') {
+    // 展示归一化：存量 team_ready 即「解决中」，按解决中筛选时一并命中
     list = list.filter((task) => displayStatus(task.status) === statusFilter.value)
   }
 
@@ -217,8 +225,8 @@ function dateOnly(value: string) {
 }
 
 function statusLabel(status: string) {
-  const normalized = displayStatus(status)
-  return STATUS_LABEL[normalized] ?? status
+  // 展示口径：存量 team_ready 归一为「解决中」
+  return STATUS_LABEL[displayStatus(status)] ?? status
 }
 
 function teamStatusLabel(status: string) {
@@ -227,15 +235,10 @@ function teamStatusLabel(status: string) {
 
 function statusVariant(status: string) {
   if (status === 'recruiting') return 'orange'
-  if (status === 'team_ready') return 'purple'
-  if (status === 'in_progress' || status === 'pending_acceptance') return 'blue'
+  // 存量 team_ready 展示为「解决中」，样式与 in_progress 一致
+  if (status === 'team_ready' || status === 'in_progress' || status === 'pending_acceptance') return 'blue'
   if (status === 'completed') return 'green'
   return 'gray'
-}
-
-// 存量 team_ready 任务在界面上统一展示为「解决中」
-function displayStatus(status: string) {
-  return status === 'team_ready' ? 'in_progress' : status
 }
 
 function teamVariant(status: string) {
@@ -323,17 +326,24 @@ async function handleSave() {
     if (editForm.value.status !== current.status && !allowedStatuses.includes(editForm.value.status)) {
       throw new Error('不允许的任务状态流转')
     }
-    if (stage !== current.stage && !['in_progress', 'pending_acceptance', 'team_ready'].includes(editForm.value.status)) {
+    // 进度可编辑判定放行存量 team_ready（与后端 PROGRESS_ALLOWED_STATUSES 一致）
+    if (stage !== current.stage && !['in_progress', 'team_ready', 'pending_acceptance'].includes(editForm.value.status)) {
       throw new Error('当前状态不允许更新进度')
     }
 
+    // 重新招募回退：in_progress 与存量 team_ready（界面同为「解决中」）都可退回招募中
+    const reopening = ['in_progress', 'team_ready'].includes(current.status) && editForm.value.status === 'recruiting'
+    const reason = editForm.value.note.trim()
+    if (reopening && (!reason || reason.length > 500)) {
+      throw new Error('请填写 1 至 500 字的重新招募原因')
+    }
     let expectedUpdatedAt = current.updated_at
     if (title && title !== current.title) {
       const updated = await tasksApi.update(editForm.value.id, { title })
       expectedUpdatedAt = updated.data.updated_at
     }
     if (editForm.value.status !== current.status) {
-      const updated = await tasksApi.updateStatus(editForm.value.id, { status: editForm.value.status })
+      const updated = await tasksApi.updateStatus(editForm.value.id, { status: editForm.value.status, reason: reason || undefined })
       expectedUpdatedAt = updated.data.updated_at
     }
     if (stage !== current.stage) {
@@ -470,7 +480,7 @@ onMounted(loadTasks)
           </article>
           <article class="summary-card" style="--accent: var(--ord-color-yellow)">
             <strong>{{ stats.pending }}</strong>
-            <span>招募中</span>
+            <span>待处理</span>
           </article>
           <article class="summary-card" style="--accent: var(--ord-color-green)">
             <strong>{{ stats.done }}</strong>
@@ -537,7 +547,7 @@ onMounted(loadTasks)
                   </OrdTableCell>
                   <OrdTableCell data-label="创建时间">{{ dateOnly(task.created_at) }}</OrdTableCell>
                   <OrdTableCell data-label="任务状态">
-                    <span class="status-pill" :class="`status-pill--${statusVariant(displayStatus(task.status))}`">
+                    <span class="status-pill" :class="`status-pill--${statusVariant(task.status)}`">
                       {{ statusLabel(task.status) }}
                     </span>
                   </OrdTableCell>
@@ -658,11 +668,11 @@ onMounted(loadTasks)
             <OrdSelect
               v-model="editForm.stage"
               :options="stageOptions"
-              :disabled="!['in_progress', 'pending_acceptance', 'team_ready'].includes(editForm.status)"
+              :disabled="!['in_progress', 'pending_acceptance'].includes(editForm.status)"
             />
           </div>
           <div class="field full">
-            <label class="field-label">管理备注</label>
+            <label class="field-label">{{ editForm.status === 'recruiting' ? '管理备注（重新招募时必填，最多 500 字）' : '管理备注' }}</label>
             <OrdTextarea
               v-model="editForm.note"
               placeholder="记录运营侧判断、阻塞点或下一步动作"

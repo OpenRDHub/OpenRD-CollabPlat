@@ -213,7 +213,7 @@ const canSubmitProgressAction = computed(() => {
 
 // 与后端 POST /tasks/{id}/join-applications 的状态白名单保持一致：仅 recruiting 与存量 team_ready
 // 接受申请。必须用后端原始状态判断，不能用显示标签——team_ready 与 in_progress 都显示为
-// 「解决中」，若按显示文字放行，普通 in_progress 任务的申请按钮可见但提交必然 400。
+// 「解决中」，按显示文字放行会让普通 in_progress 任务的按钮可见但提交必然 400。
 const APPLY_ALLOWED_RAW_STATUS = ['recruiting', 'team_ready']
 
 const canApply = computed(() => {
@@ -226,20 +226,19 @@ const canRequestLeave = computed(() => {
   return !hasPendingLeaveApplication.value
 })
 
-//提前判断任务是否处于可提交状态（与后端 PROGRESS_ALLOWED_STATUSES 对应）
-//「待处理」环节已移除；team_ready 仅用于兼容存量历史数据。
+//提前判断任务是否处于可提交状态（与后端 in_progress/pending_acceptance 对应）
 const canSubmitProgress = computed(() => {
   if (!task.value) return false
-  return ['解决中', '待验收', '待处理'].includes(task.value.status)
+  return ['解决中', '待验收'].includes(task.value.status)
 })
 
 // 状态流转（中文标签，与后端 VALID_STATUS_TRANSITIONS 对应）：用于详情页“推进阶段”入口
-//「待处理」环节已移除：招募中组队完成后直接进入解决中。
-// 存量 team_ready 任务展示为「解决中」，因此与解决中具备相同流转能力。
+//「待处理」环节已移除：招募中组队完成后直接进入解决中；「解决中」可回退招募（#75，需原因）。
 const STATUS_FLOW_CN: Record<string, string[]> = {
   '招募中': ['解决中', '已关闭'],
-  '待处理': ['解决中', '待验收', '已关闭'],
-  '解决中': ['待验收', '已关闭'],
+  // 存量 team_ready 显示为「解决中」，不会命中该键；保留以防原始状态文本直接透出
+  '待处理': ['解决中', '待验收', '招募中', '已关闭'],
+  '解决中': ['待验收', '招募中', '已关闭'],
   '待验收': ['已完成', '解决中', '已关闭'],
   '已完成': [],
   '已关闭': [],
@@ -258,26 +257,13 @@ const nextStatusOptions = computed<string[]>(() => {
   return STATUS_FLOW_CN[task.value.status] || []
 })
 
-// 拥有任务管理权限（运营/超管）、任务队长，或 active 正式成员，均可在详情页推进阶段
-const canChangeStatus = computed(() => {
-  if (isRequester.value) return false
-  if (auth.userRole === 'super_admin' || auth.userRole === 'operator') return true
-  return isLeader.value || isOwner.value
-})
-
-// 普通成员不可选择“已完成 / 已关闭”终态，按角色过滤可选项
-const nextStatusOptionsForUser = computed<string[]>(() => {
-  const opts = nextStatusOptions.value
-  if (
-    auth.userRole === 'super_admin' ||
-    auth.userRole === 'operator' ||
-    isLeader.value ||
-    isOwner.value
-  ) {
-    return opts
-  }
-  return opts.filter((s) => s !== '已完成' && s !== '已关闭')
-})
+// 与后端一致：资源归属或最终 task:status 权限。
+const canChangeStatus = computed(() =>
+  isActualLeader.value || isOwner.value || auth.hasPermission('task:status'),
+)
+const nextStatusOptionsForUser = computed<string[]>(() =>
+  canChangeStatus.value ? nextStatusOptions.value : [],
+)
 
 const showStatusModal = ref(false)
 const statusSaving = ref(false)
@@ -298,9 +284,14 @@ async function handleStatusChange() {
   if (!task.value || statusSaving.value || !canChangeStatus.value) return
   const target = statusForm.value.target
   if (!target) return
+  const reason = statusForm.value.reason.trim()
+  if (target === '招募中' && (!reason || reason.length > 500)) {
+    showToast({ title: '请填写 1 至 500 字的重新招募原因', variant: 'error' })
+    return
+  }
   statusSaving.value = true
   try {
-    const res = await tasksApi.updateStatus(task.value.id, { status: CN_TO_STATUS[target] ?? 'recruiting' })
+    const res = await tasksApi.updateStatus(task.value.id, { status: CN_TO_STATUS[target] ?? 'recruiting', reason: reason || undefined })
     const d = res.data
     task.value.status = statusLabelMap[d.status] || d.status
     task.value.rawStatus = d.status
@@ -363,10 +354,11 @@ const statusBadgeVariant = computed(() => {
   if (!task.value) return 'blue'
   const map: Record<string, string> = {
     in_progress: 'blue',
-    team_ready: 'blue',
     recruiting: 'orange',
     pending_acceptance: 'purple',
     completed: 'green',
+    pending: 'orange',
+    '待处理': 'orange',
     '解决中': 'blue',
     '已完成': 'green',
   }
@@ -1145,7 +1137,7 @@ onMounted(() => {
           </div>
         </div>
         <div class="field field--full">
-          <label class="field-label">变更说明（可选）</label>
+          <label class="field-label">{{ statusForm.target === '招募中' ? '重新招募原因（必填，最多 500 字）' : '变更说明（可选）' }}</label>
           <OrdTextarea
             v-model="statusForm.reason"
             placeholder="例如：已完成组队，进入开发阶段"

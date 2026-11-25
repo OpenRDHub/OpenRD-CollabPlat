@@ -14,11 +14,12 @@ from app.services.task_status import apply_task_status
 
 
 # 已移除「待处理(team_ready)」环节：招募中(recruiting) 组队完成后直接进入 解决中(in_progress)。
-# 兼容历史数据：存量 team_ready 任务在界面上即「解决中」，因此具备与 in_progress 相同的流转能力。
+# 兼容历史数据：存量 team_ready 任务在界面上即「解决中」，流转能力与 in_progress 一致，
+# 含重新招募回退（in_progress / team_ready → recruiting，需 1-500 字原因，由队长/负责人手动发起）。
 VALID_STATUS_TRANSITIONS = {
     "recruiting": ["in_progress", "closed"],
-    "team_ready": ["in_progress", "pending_acceptance", "closed"],
-    "in_progress": ["pending_acceptance", "closed"],
+    "team_ready": ["in_progress", "pending_acceptance", "recruiting", "closed"],
+    "in_progress": ["pending_acceptance", "recruiting", "closed"],
     "pending_acceptance": ["completed", "in_progress", "closed"],
     "completed": [],
     "closed": [],
@@ -230,13 +231,33 @@ async def change_status(
     *,
     new_status: str,
     reason: str | None = None,
-) -> Task:
+    actor_id: str,
+    actor_role: str,
+) -> Task | None:
+    from app.services.admin import create_system_log
+
     allowed = VALID_STATUS_TRANSITIONS.get(task.status, [])
     if new_status not in allowed:
         return None
+    previous_status = task.status
+    previous_team_status = task.team_status
+    # 重新招募回退：in_progress 与存量 team_ready（界面同为「解决中」）都可退回招募中
+    reopening = previous_status in ("in_progress", "team_ready") and new_status == "recruiting"
+    if reopening:
+        reason = (reason or "").strip()
+        if not reason or len(reason) > 500:
+            raise ValueError("重新开放招募原因须为 1 至 500 个字符")
     apply_task_status(task, new_status)
-    if new_status == "closed" and reason:
-        pass
+    if reopening:
+        await create_system_log(
+            db, actor_id=actor_id, actor_role=actor_role,
+            action="task.reopen_recruitment", module="task",
+            target_type="task", target_id=task.id, target_name=task.title,
+            detail={"reason": reason, "from_status": previous_status,
+                    "to_status": task.status, "from_team_status": previous_team_status,
+                    "to_team_status": task.team_status},
+            commit=False,
+        )
     await db.commit()
     await db.refresh(task)
     return task
@@ -264,7 +285,7 @@ async def submit_progress(
     ).scalar_one_or_none()
     if task is None:
         raise LookupError("任务不存在")
-    if task.status not in PROGRESS_ALLOWED_STATUSES:
+    if task.status not in ("in_progress", "pending_acceptance"):
         raise ProgressStatusError("当前状态不允许提交进度")
     if _as_utc(task.updated_at) != _as_utc(expected_updated_at):
         raise ProgressConflictError("进度已被其他人更新")
@@ -409,6 +430,7 @@ async def list_my_tasks(
     rows = (await db.execute(items_stmt)).all()
     stage_by_status = {
         "recruiting": "pending",
+        # 存量 team_ready 在界面上即「解决中」，阶段归入 doing
         "team_ready": "doing",
         "in_progress": "doing",
         "pending_acceptance": "doing",

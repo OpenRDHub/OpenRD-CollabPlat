@@ -7,6 +7,7 @@ from scripts.repair_task_team_status import repair
 
 
 @pytest.mark.parametrize(('initial', 'target', 'expected'), [
+    #「待处理」环节已移除：招募中组队完成后直接进入解决中
     ('recruiting', 'in_progress', 'collaborating'),
     ('team_ready', 'in_progress', 'collaborating'),
     # 存量 team_ready 在界面上即「解决中」，需具备与 in_progress 相同的流转能力

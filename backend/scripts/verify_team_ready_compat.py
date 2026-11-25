@@ -52,7 +52,8 @@ async def probe_status_transition(session_factory) -> bool:
                 await s.refresh(task)
                 ok &= check(f"{scenario}: 恢复后状态保持 team_ready", task.status == "team_ready")
 
-            result = await change_status(s, task, new_status="pending_acceptance")
+            result = await change_status(s, task, new_status="pending_acceptance",
+                                         actor_id="probe-admin", actor_role="super_admin")
             await s.refresh(task)
             ok &= check(
                 f"{scenario}: team_ready -> pending_acceptance 被接受",

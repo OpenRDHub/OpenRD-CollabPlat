@@ -152,3 +152,23 @@ test('B13 personal demands and replies use the backend contract', () => {
   assert.match(demandHandlerSource, /return successResponse\(reply\)/)
   assert.doesNotMatch(demandStatusDictSource, /\n\s*(pending|reviewing|approved|talking):/)
 })
+
+test('task mock approval keeps recruiting and transitions match the merged backend', () => {
+  const taskHandlerSource = readFileSync(new URL('../src/mocks/handlers/tasks.ts', import.meta.url), 'utf8')
+
+  // #73：审批只处理成员关系，mock 不得按成员数自动推进任务状态
+  assert.doesNotMatch(taskHandlerSource, /recruitingProgress/)
+  assert.doesNotMatch(taskHandlerSource, /task\.status = ['"]team_ready['"]/)
+  // 连续审批/新增成员后任务保持 recruiting：审批处理只更新 updated_at
+  assert.match(taskHandlerSource, /#73：审批只处理成员关系/)
+
+  //「待处理」环节已移除，存量 team_ready 流转能力与 in_progress 一致（含重新招募回退）
+  assert.match(taskHandlerSource, /recruiting: \['in_progress', 'closed'\]/)
+  assert.match(taskHandlerSource, /team_ready: \['in_progress', 'pending_acceptance', 'recruiting', 'closed'\]/)
+  assert.match(taskHandlerSource, /in_progress: \['pending_acceptance', 'recruiting', 'closed'\]/)
+
+  // 加入申请状态白名单与后端一致：仅 recruiting 与存量 team_ready
+  assert.match(taskHandlerSource, /!\['recruiting', 'team_ready'\]\.includes\(targetTask\.status\)/)
+  // 重新招募回退同样覆盖存量 team_ready
+  assert.match(taskHandlerSource, /\['in_progress', 'team_ready'\]\.includes\(task\.status\) && nextStatus === 'recruiting'/)
+})
