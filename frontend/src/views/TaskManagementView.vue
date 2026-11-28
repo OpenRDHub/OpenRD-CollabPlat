@@ -147,11 +147,11 @@ const statusFilterOptions = [{ value: 'all', label: '全部状态' }, ...statusO
 const teamStatusFilterOptions = [{ value: 'all', label: '全部团队' }, ...teamStatusOptions]
 
 const STATUS_LABEL = Object.fromEntries(statusOptions.map((item) => [item.value, item.label]))
-// 展示口径：存量 team_ready 归一为「解决中」，与筛选和统计保持一致
-const DISPLAY_STATUS: Record<string, string> = { ...STATUS_LABEL, team_ready: 'in_progress' }
+// 仅做状态码归一化：存量 team_ready 即「解决中」，与筛选和统计保持一致；其余状态码保持原样
+const STATUS_NORMALIZE: Record<string, string> = { team_ready: 'in_progress' }
 
-function displayStatus(status: string) {
-  return DISPLAY_STATUS[status] ?? status
+function normalizeStatus(status: string) {
+  return STATUS_NORMALIZE[status] ?? status
 }
 const TEAM_STATUS_LABEL = Object.fromEntries(teamStatusOptions.map((item) => [item.value, item.label]))
 
@@ -182,8 +182,8 @@ const filteredTasks = computed(() => {
   let list = tasks.value
 
   if (statusFilter.value !== 'all') {
-    // 展示归一化：存量 team_ready 即「解决中」，按解决中筛选时一并命中
-    list = list.filter((task) => displayStatus(task.status) === statusFilter.value)
+    // 归一化：存量 team_ready 即「解决中」，按解决中筛选时一并命中
+    list = list.filter((task) => normalizeStatus(task.status) === statusFilter.value)
   }
 
   if (teamFilter.value !== 'all') {
@@ -225,8 +225,8 @@ function dateOnly(value: string) {
 }
 
 function statusLabel(status: string) {
-  // 展示口径：存量 team_ready 归一为「解决中」
-  return STATUS_LABEL[displayStatus(status)] ?? status
+  // 展示口径：存量 team_ready 归一为「解决中」后取中文标签
+  return STATUS_LABEL[normalizeStatus(status)] ?? status
 }
 
 function teamStatusLabel(status: string) {

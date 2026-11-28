@@ -172,3 +172,19 @@ test('task mock approval keeps recruiting and transitions match the merged backe
   // 重新招募回退同样覆盖存量 team_ready
   assert.match(taskHandlerSource, /\['in_progress', 'team_ready'\]\.includes\(task\.status\) && nextStatus === 'recruiting'/)
 })
+
+test('TaskManagementView normalizes legacy team_ready without breaking normal statuses', () => {
+  const source = readFileSync(new URL('../src/views/TaskManagementView.vue', import.meta.url), 'utf8')
+
+  // [P1] 归一化与标签映射必须分离：STATUS_NORMALIZE 仅把 team_ready 映射为 in_progress，其余状态码保持原样
+  assert.match(source, /const STATUS_NORMALIZE:\s*Record<string,\s*string>\s*=\s*{\s*team_ready:\s*'in_progress'\s*}/)
+  assert.doesNotMatch(source, /DISPLAY_STATUS/, 'DISPLAY_STATUS 已废弃，避免状态码与中文标签混用')
+
+  // 过滤使用 normalizeStatus（保证正常 in_progress 任务不被错误剔除）
+  assert.match(source, /normalizeStatus\(task\.status\) === statusFilter\.value/)
+  // 标签展示走归一化后的状态码查中文标签
+  assert.match(source, /STATUS_LABEL\[normalizeStatus\(status\)\] \?\? status/)
+
+  // 不应存在把整个 STATUS_LABEL 复制成映射表的写法（这是 P1 缺陷的根源）
+  assert.doesNotMatch(source, /\.\.\.STATUS_LABEL,/)
+})

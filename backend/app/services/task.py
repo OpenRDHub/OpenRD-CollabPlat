@@ -285,7 +285,7 @@ async def submit_progress(
     ).scalar_one_or_none()
     if task is None:
         raise LookupError("任务不存在")
-    if task.status not in ("in_progress", "pending_acceptance"):
+    if task.status not in PROGRESS_ALLOWED_STATUSES:
         raise ProgressStatusError("当前状态不允许提交进度")
     if _as_utc(task.updated_at) != _as_utc(expected_updated_at):
         raise ProgressConflictError("进度已被其他人更新")
