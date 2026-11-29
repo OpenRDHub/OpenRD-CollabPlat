@@ -104,7 +104,8 @@ test('B12 my tasks expose explicit loading errors and null-safe fields', () => {
   assert.match(viewSource, /v-else-if="loadError"/)
   assert.match(viewSource, /description \|\| ''/)
   assert.match(viewSource, /created_at\?\.slice/)
-  assert.match(viewSource, /team_ready:\s*'待处理'/)
+  //「待处理」环节已移除：存量 team_ready 与 in_progress 统一展示为「解决中」
+  assert.match(viewSource, /team_ready:\s*'解决中'/)
   assert.match(viewSource, /pending_acceptance:\s*'解决中'/)
 })
 
@@ -150,4 +151,40 @@ test('B13 personal demands and replies use the backend contract', () => {
   assert.match(demandApiSource, /response\.data\.id|id: string/)
   assert.match(demandHandlerSource, /return successResponse\(reply\)/)
   assert.doesNotMatch(demandStatusDictSource, /\n\s*(pending|reviewing|approved|talking):/)
+})
+
+test('task mock approval keeps recruiting and transitions match the merged backend', () => {
+  const taskHandlerSource = readFileSync(new URL('../src/mocks/handlers/tasks.ts', import.meta.url), 'utf8')
+
+  // #73：审批只处理成员关系，mock 不得按成员数自动推进任务状态
+  assert.doesNotMatch(taskHandlerSource, /recruitingProgress/)
+  assert.doesNotMatch(taskHandlerSource, /task\.status = ['"]team_ready['"]/)
+  // 连续审批/新增成员后任务保持 recruiting：审批处理只更新 updated_at
+  assert.match(taskHandlerSource, /#73：审批只处理成员关系/)
+
+  //「待处理」环节已移除，存量 team_ready 流转能力与 in_progress 一致（含重新招募回退）
+  assert.match(taskHandlerSource, /recruiting: \['in_progress', 'closed'\]/)
+  assert.match(taskHandlerSource, /team_ready: \['in_progress', 'pending_acceptance', 'recruiting', 'closed'\]/)
+  assert.match(taskHandlerSource, /in_progress: \['pending_acceptance', 'recruiting', 'closed'\]/)
+
+  // 加入申请状态白名单与后端一致：仅 recruiting 与存量 team_ready
+  assert.match(taskHandlerSource, /!\['recruiting', 'team_ready'\]\.includes\(targetTask\.status\)/)
+  // 重新招募回退同样覆盖存量 team_ready
+  assert.match(taskHandlerSource, /\['in_progress', 'team_ready'\]\.includes\(task\.status\) && nextStatus === 'recruiting'/)
+})
+
+test('TaskManagementView normalizes legacy team_ready without breaking normal statuses', () => {
+  const source = readFileSync(new URL('../src/views/TaskManagementView.vue', import.meta.url), 'utf8')
+
+  // [P1] 归一化与标签映射必须分离：STATUS_NORMALIZE 仅把 team_ready 映射为 in_progress，其余状态码保持原样
+  assert.match(source, /const STATUS_NORMALIZE:\s*Record<string,\s*string>\s*=\s*{\s*team_ready:\s*'in_progress'\s*}/)
+  assert.doesNotMatch(source, /DISPLAY_STATUS/, 'DISPLAY_STATUS 已废弃，避免状态码与中文标签混用')
+
+  // 过滤使用 normalizeStatus（保证正常 in_progress 任务不被错误剔除）
+  assert.match(source, /normalizeStatus\(task\.status\) === statusFilter\.value/)
+  // 标签展示走归一化后的状态码查中文标签
+  assert.match(source, /STATUS_LABEL\[normalizeStatus\(status\)\] \?\? status/)
+
+  // 不应存在把整个 STATUS_LABEL 复制成映射表的写法（这是 P1 缺陷的根源）
+  assert.doesNotMatch(source, /\.\.\.STATUS_LABEL,/)
 })

@@ -137,7 +137,7 @@ async def test_reason_boundary_and_repeated_reopen(scene):
         assert len((await db.scalars(select(SystemLog))).all()) == 1
 
 
-@pytest.mark.parametrize("initial", ["team_ready", "pending_acceptance", "completed", "closed"])
+@pytest.mark.parametrize("initial", ["pending_acceptance", "completed", "closed"])
 async def test_other_states_cannot_reopen(scene, initial):
     client, factory, _ = scene
     async with factory() as db:
@@ -148,6 +148,28 @@ async def test_other_states_cannot_reopen(scene, initial):
     async with factory() as db:
         assert (await db.get(Task, "REOPEN-1")).status == initial
         assert not (await db.scalars(select(SystemLog))).all()
+
+
+async def test_legacy_team_ready_can_reopen_with_audit(scene):
+    """#71 兼容：存量 team_ready 显示为「解决中」，页面提供重新招募入口，后端必须同样支持。"""
+    client, factory, identity = scene
+    identity.update(user_id="leader", role="builder")
+    async with factory() as db:
+        task = await db.get(Task, "REOPEN-1")
+        task.status = "team_ready"
+        await db.commit()
+    response = await client.post(PATH, json={"status": "recruiting", "reason": "  补充成员  "})
+    assert response.status_code == 200, response.text
+    async with factory() as db:
+        task = await db.get(Task, "REOPEN-1")
+        assert (task.status, task.team_status) == ("recruiting", "forming")
+        assert task.stage == "beta"
+        logs = (await db.scalars(select(SystemLog).where(SystemLog.target_id == "REOPEN-1"))).all()
+        assert len(logs) == 1
+        assert logs[0].action == "task.reopen_recruitment"
+        detail = json.loads(logs[0].detail)
+        assert detail["reason"] == "补充成员"
+        assert detail["from_status"] == "team_ready"
 
 
 async def test_audit_failure_rolls_back_status(scene, monkeypatch):
