@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import { successResponse, errorResponse } from '../utils'
+import { successResponse } from '../utils'
 
 export const fileHandlers = [
   http.post('/api/v1/files', () => {

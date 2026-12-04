@@ -20,6 +20,7 @@ import {
 import { tasksApi } from '@/api/tasks'
 import type { Task } from '@/api/tasks'
 import { useAuthStore } from '@/stores/auth'
+import { buildAvailableStatusOptions, canEditStage } from '@/utils/taskStatus'
 
 type ManagedTask = Task & { leader_name?: string }
 
@@ -34,9 +35,11 @@ interface EditForm {
   note: string
 }
 
+//「待处理(team_ready)」环节已移除：招募中组队完成后直接进入解决中；
+// team_ready 仅为存量历史数据保留，界面上即「解决中」，流转能力与 in_progress 一致（含重新招募回退）
 const STATUS_TRANSITIONS: Record<string, string[]> = {
-  recruiting: ['team_ready', 'closed'],
-  team_ready: ['in_progress', 'closed'],
+  recruiting: ['in_progress', 'closed'],
+  team_ready: ['in_progress', 'pending_acceptance', 'recruiting', 'closed'],
   in_progress: ['pending_acceptance', 'recruiting', 'closed'],
   pending_acceptance: ['completed', 'in_progress', 'closed'],
   completed: [],
@@ -107,9 +110,9 @@ const editForm = ref<EditForm>({
   note: '',
 })
 
+//「待处理(team_ready)」环节已移除：状态选项不再提供「组队完成」
 const statusOptions = [
   { value: 'recruiting', label: '招募中' },
-  { value: 'team_ready', label: '组队完成' },
   { value: 'in_progress', label: '解决中' },
   { value: 'pending_acceptance', label: '待验收' },
   { value: 'completed', label: '已完成' },
@@ -145,6 +148,12 @@ const statusFilterOptions = [{ value: 'all', label: '全部状态' }, ...statusO
 const teamStatusFilterOptions = [{ value: 'all', label: '全部团队' }, ...teamStatusOptions]
 
 const STATUS_LABEL = Object.fromEntries(statusOptions.map((item) => [item.value, item.label]))
+// 仅做状态码归一化：存量 team_ready 即「解决中」，与筛选和统计保持一致；其余状态码保持原样
+const STATUS_NORMALIZE: Record<string, string> = { team_ready: 'in_progress' }
+
+function normalizeStatus(status: string) {
+  return STATUS_NORMALIZE[status] ?? status
+}
 const TEAM_STATUS_LABEL = Object.fromEntries(teamStatusOptions.map((item) => [item.value, item.label]))
 
 const ROLE_LABEL: Record<string, string> = {
@@ -158,14 +167,12 @@ const canManageTasks = computed(() => auth.hasPermission('task:manage'))
 const roleLabel = computed(() => ROLE_LABEL[auth.userRole] ?? '平台用户')
 const availableStatusOptions = computed(() => {
   const current = tasks.value.find((task) => task.id === editForm.value.id)?.status
-  if (!current) return statusOptions
-  const allowed = new Set([current, ...(STATUS_TRANSITIONS[current] || [])])
-  return statusOptions.filter((option) => allowed.has(option.value))
+  return buildAvailableStatusOptions(current, statusOptions, STATUS_TRANSITIONS, statusLabel)
 })
 
 const stats = computed(() => ({
   total: tasks.value.length,
-  active: tasks.value.filter((task) => ['in_progress', 'pending_acceptance'].includes(task.status)).length,
+  active: tasks.value.filter((task) => ['in_progress', 'team_ready', 'pending_acceptance'].includes(task.status)).length,
   pending: tasks.value.filter((task) => task.status === 'recruiting').length,
   done: tasks.value.filter((task) => ['completed', 'closed'].includes(task.status)).length,
 }))
@@ -174,7 +181,8 @@ const filteredTasks = computed(() => {
   let list = tasks.value
 
   if (statusFilter.value !== 'all') {
-    list = list.filter((task) => task.status === statusFilter.value)
+    // 归一化：存量 team_ready 即「解决中」，按解决中筛选时一并命中
+    list = list.filter((task) => normalizeStatus(task.status) === statusFilter.value)
   }
 
   if (teamFilter.value !== 'all') {
@@ -216,7 +224,8 @@ function dateOnly(value: string) {
 }
 
 function statusLabel(status: string) {
-  return STATUS_LABEL[status] ?? status
+  // 展示口径：存量 team_ready 归一为「解决中」后取中文标签
+  return STATUS_LABEL[normalizeStatus(status)] ?? status
 }
 
 function teamStatusLabel(status: string) {
@@ -225,8 +234,8 @@ function teamStatusLabel(status: string) {
 
 function statusVariant(status: string) {
   if (status === 'recruiting') return 'orange'
-  if (status === 'team_ready') return 'purple'
-  if (status === 'in_progress' || status === 'pending_acceptance') return 'blue'
+  // 存量 team_ready 展示为「解决中」，样式与 in_progress 一致
+  if (status === 'team_ready' || status === 'in_progress' || status === 'pending_acceptance') return 'blue'
   if (status === 'completed') return 'green'
   return 'gray'
 }
@@ -316,11 +325,13 @@ async function handleSave() {
     if (editForm.value.status !== current.status && !allowedStatuses.includes(editForm.value.status)) {
       throw new Error('不允许的任务状态流转')
     }
-    if (stage !== current.stage && !['in_progress', 'pending_acceptance'].includes(editForm.value.status)) {
+    // 进度可编辑判定放行存量 team_ready（与后端 PROGRESS_ALLOWED_STATUSES 一致）
+    if (stage !== current.stage && !canEditStage(editForm.value.status)) {
       throw new Error('当前状态不允许更新进度')
     }
 
-    const reopening = current.status === 'in_progress' && editForm.value.status === 'recruiting'
+    // 重新招募回退：in_progress 与存量 team_ready（界面同为「解决中」）都可退回招募中
+    const reopening = ['in_progress', 'team_ready'].includes(current.status) && editForm.value.status === 'recruiting'
     const reason = editForm.value.note.trim()
     if (reopening && (!reason || reason.length > 500)) {
       throw new Error('请填写 1 至 500 字的重新招募原因')
@@ -600,7 +611,7 @@ onMounted(loadTasks)
           <p>恢复后将保留原任务状态、阶段和历史记录。</p>
         </template>
         <template v-else>
-          <p v-if="['in_progress', 'pending_acceptance'].includes(deletionTarget?.status || '')">该任务正在进行中。</p>
+          <p v-if="['in_progress', 'team_ready', 'pending_acceptance'].includes(deletionTarget?.status || '')">该任务正在进行中。</p>
           <p>删除后任务将从大厅和个人列表移除，成员无法继续访问或提交进度。原始需求和历史记录保留，可在已删除列表中恢复。</p>
           <label class="field-label">删除原因（必填，最多 500 字）</label>
           <OrdTextarea v-model="deletionReason" :rows="3" />
@@ -656,7 +667,7 @@ onMounted(loadTasks)
             <OrdSelect
               v-model="editForm.stage"
               :options="stageOptions"
-              :disabled="!['in_progress', 'pending_acceptance'].includes(editForm.status)"
+              :disabled="!canEditStage(editForm.status)"
             />
           </div>
           <div class="field full">

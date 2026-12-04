@@ -102,7 +102,7 @@ export const demandsApi = {
   },
 
   convert(demandId: string, data: { title: string; task_type: string; priority: string; scope?: string; acceptance_criteria?: string }) {
-    return api.post(`/demands/${demandId}/convert`, data)
+    return api.post<{ task_id?: string }>(`/demands/${demandId}/convert`, data)
   },
 
   reject(demandId: string, data: { reason: string }) {
