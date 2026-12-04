@@ -5,6 +5,7 @@ import { demandsApi } from '@/api/demands'
 import { useAuthStore } from '@/stores/auth'
 import { tasksApi } from '@/api/tasks'
 import { demandStatusDict, convertStatusDict, dict as t } from '@/utils/dict'
+import { getApiErrorMessage } from '@/utils/apiError'
 import OrdButton from '@/components/ui/button/OrdButton.vue'
 import OrdBadge from '@/components/ui/badge/OrdBadge.vue'
 import OrdAvatar from '@/components/ui/avatar/OrdAvatar.vue'
@@ -100,7 +101,6 @@ const currentUserId = computed(() => auth.user?.id || '')
 // 是否有权限查看沟通区（与后端 can_access_demand 逻辑对齐）
 const canViewConversation = computed(() => {
   if (!demand.value) return false
-  const userId = auth.user?.id || ''
   const isCreator = currentUserId.value === demand.value.creatorId
   const isOwner = currentUserId.value === demand.value.ownerId
   const isAuthorized = isPM.value // operator 或 super_admin
@@ -235,8 +235,8 @@ const handleSendMessage = async () => {
       const list = document.querySelector('.message-list')
       if (list) list.scrollTop = list.scrollHeight
     })
-  } catch (error: any) {
-    showToast({ title: error.message || '发送失败，请重试', variant: 'error' })
+  } catch (error) {
+    showToast({ title: getApiErrorMessage(error, '发送失败，请重试'), variant: 'error' })
   } finally {
     sending.value = false
   }
@@ -291,8 +291,8 @@ const handleStatusAction = async (action: 'communicate' | 'close') => {
       showToast({ title: '需求已关闭', variant: 'success' })
     }
     await loadDemandDetail()
-  } catch (error: any) {
-    showToast({ title: error?.message || '状态更新失败，请重试', variant: 'error' })
+  } catch (error) {
+    showToast({ title: getApiErrorMessage(error, '状态更新失败，请重试'), variant: 'error' })
   } finally {
     updatingStatus.value = false
   }
@@ -313,8 +313,7 @@ const handleSaveConversion = async () => {
       acceptance_criteria: conversionForm.value.acceptance || undefined,
     })
 
-    const result = res.data as any
-    const taskId = result?.task_id || ''
+    const taskId = res.data.task_id || ''
 
     demand.value.status = 'converted'
     demand.value.statusKey = 'converted'
@@ -329,8 +328,8 @@ const handleSaveConversion = async () => {
     demand.value.timeline.push(['转为任务', `需求已转化为任务 ${taskId}。`, '刚刚', 'done'])
     showConversionModal.value = false
     showToast({ title: '已生成任务工单', variant: 'success' })
-  } catch (error: any) {
-    showToast({ title: error.message || '转化失败，请重试', variant: 'error' })
+  } catch (error) {
+    showToast({ title: getApiErrorMessage(error, '转化失败，请重试'), variant: 'error' })
   } finally {
     converting.value = false
   }
@@ -393,8 +392,8 @@ const handleRevokeMessage = () => {
     delete msg.attachment
     contextMenu.value.visible = false
     showToast({ title: '发言已撤回', variant: 'success' })
-  }).catch((error: any) => {
-    showToast({ title: error?.message || '撤回失败，请重试', variant: 'error' })
+  }).catch((error) => {
+    showToast({ title: getApiErrorMessage(error, '撤回失败，请重试'), variant: 'error' })
   })
 }
 
@@ -404,7 +403,7 @@ const loadDemandDetail = async () => {
   try {
     loading.value = true
     const response = await demandsApi.getDetail(demandId.value)
-    const raw = response.data as any
+    const raw = response.data
     linkedTaskDeleted.value = !!raw.linked_task_deleted
 
     const statusKeyMap: Record<string, string> = {
@@ -417,9 +416,9 @@ const loadDemandDetail = async () => {
     }
 
     const repliesRes = await demandsApi.getReplies(demandId.value).catch(() => null)
-    const replies = (repliesRes?.data as any)?.items || []
+    const replies = repliesRes?.data?.items ?? []
 
-    const messages: Message[] = replies.map((r: any) => ({
+    const messages: Message[] = replies.map((r) => ({
       from: r.sender_role === 'requester' ? 'requester' : 'pm',
       name: r.sender_role === 'requester' ? '需求者' : '运营',
       time: r.created_at ? new Date(r.created_at).toLocaleString('zh-CN') : '',
@@ -480,7 +479,7 @@ const loadDemandDetail = async () => {
       try {
         const teamRes = await tasksApi.getTeam(demand.value.linkedTaskId)
         isTaskMember.value = teamRes.data.members?.some(
-          (m: any) => m.user_id === (auth.user?.id)
+          (m) => m.user_id === (auth.user?.id)
         ) || false
       } catch {
         isTaskMember.value = false
@@ -489,7 +488,7 @@ const loadDemandDetail = async () => {
       isTaskMember.value = false
     }
     activeThreadId.value = thread.id
-  } catch (error) {
+  } catch {
     showToast({ title: '加载需求详情失败', variant: 'error' })
   } finally {
     loading.value = false

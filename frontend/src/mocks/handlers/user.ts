@@ -52,7 +52,7 @@ export const userHandlers = [
     if (!user) {
       return errorResponse('UNAUTHORIZED', '未登录', 401)
     }
-    const { password, ...safeUser } = user
+    const { password: _password, ...safeUser } = user
     return successResponse(safeUser)
   }),
 
@@ -64,7 +64,7 @@ export const userHandlers = [
     }
     Object.assign(user, body)
     persistUserProfile(user)
-    const { password, ...safeUser } = user
+    const { password: _password, ...safeUser } = user
     return successResponse(safeUser)
   }),
 

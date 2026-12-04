@@ -1,5 +1,4 @@
 import { http } from 'msw'
-import { faker } from '@faker-js/faker/locale/zh_CN'
 import { users, persistUserProfile, getCurrentUser } from '../data/users'
 import {
   successResponse,
@@ -172,7 +171,7 @@ export const adminHandlers = [
     }
 
     return paginatedResponse(
-      paginate(filtered, page, pageSize).map(({ password, ...u }) => u),
+      paginate(filtered, page, pageSize).map(({ password: _password, ...u }) => u),
       page,
       pageSize,
       filtered.length,
@@ -182,7 +181,7 @@ export const adminHandlers = [
   http.get('/api/v1/admin/users/:user_id', ({ params }) => {
     const user = users.find((u) => u.id === params.user_id)
     if (!user) return errorResponse('NOT_FOUND', '用户不存在', 404)
-    const { password, ...safeUser } = user
+    const { password: _password, ...safeUser } = user
     return successResponse(safeUser)
   }),
 

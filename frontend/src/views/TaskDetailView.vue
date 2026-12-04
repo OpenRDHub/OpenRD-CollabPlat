@@ -864,7 +864,7 @@ onMounted(() => {
               <section class="resource-section">
                 <h3 class="resource-section-title">项目附件</h3>
                 <div class="file-list">
-                  <div v-for="(file, idx) in task.files" :key="file.id" class="file-item">
+                  <div v-for="file in task.files" :key="file.id" class="file-item">
                     <div>
                       <button class="file-name" type="button" @click="downloadFile(file.id, file.name)">{{ file.name }}</button>
                       <span class="file-meta">任务相关附件</span>

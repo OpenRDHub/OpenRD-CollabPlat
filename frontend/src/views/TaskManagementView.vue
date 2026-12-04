@@ -20,6 +20,7 @@ import {
 import { tasksApi } from '@/api/tasks'
 import type { Task } from '@/api/tasks'
 import { useAuthStore } from '@/stores/auth'
+import { buildAvailableStatusOptions, canEditStage } from '@/utils/taskStatus'
 
 type ManagedTask = Task & { leader_name?: string }
 
@@ -166,9 +167,7 @@ const canManageTasks = computed(() => auth.hasPermission('task:manage'))
 const roleLabel = computed(() => ROLE_LABEL[auth.userRole] ?? '平台用户')
 const availableStatusOptions = computed(() => {
   const current = tasks.value.find((task) => task.id === editForm.value.id)?.status
-  if (!current) return statusOptions
-  const allowed = new Set([current, ...(STATUS_TRANSITIONS[current] || [])])
-  return statusOptions.filter((option) => allowed.has(option.value))
+  return buildAvailableStatusOptions(current, statusOptions, STATUS_TRANSITIONS, statusLabel)
 })
 
 const stats = computed(() => ({
@@ -327,7 +326,7 @@ async function handleSave() {
       throw new Error('不允许的任务状态流转')
     }
     // 进度可编辑判定放行存量 team_ready（与后端 PROGRESS_ALLOWED_STATUSES 一致）
-    if (stage !== current.stage && !['in_progress', 'team_ready', 'pending_acceptance'].includes(editForm.value.status)) {
+    if (stage !== current.stage && !canEditStage(editForm.value.status)) {
       throw new Error('当前状态不允许更新进度')
     }
 
@@ -612,7 +611,7 @@ onMounted(loadTasks)
           <p>恢复后将保留原任务状态、阶段和历史记录。</p>
         </template>
         <template v-else>
-          <p v-if="['in_progress', 'pending_acceptance'].includes(deletionTarget?.status || '')">该任务正在进行中。</p>
+          <p v-if="['in_progress', 'team_ready', 'pending_acceptance'].includes(deletionTarget?.status || '')">该任务正在进行中。</p>
           <p>删除后任务将从大厅和个人列表移除，成员无法继续访问或提交进度。原始需求和历史记录保留，可在已删除列表中恢复。</p>
           <label class="field-label">删除原因（必填，最多 500 字）</label>
           <OrdTextarea v-model="deletionReason" :rows="3" />
@@ -668,7 +667,7 @@ onMounted(loadTasks)
             <OrdSelect
               v-model="editForm.stage"
               :options="stageOptions"
-              :disabled="!['in_progress', 'pending_acceptance'].includes(editForm.status)"
+              :disabled="!canEditStage(editForm.status)"
             />
           </div>
           <div class="field full">

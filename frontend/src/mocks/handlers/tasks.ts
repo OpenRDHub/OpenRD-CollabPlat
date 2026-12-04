@@ -112,11 +112,17 @@ loadPersistedAssignments()
 
 const MY_STAGE_MAP: Record<string, string> = {
   recruiting: 'pending',
-  team_ready: 'pending',
+  // 存量 team_ready 在界面上即「解决中」，阶段归入 doing（与后端 list_my_tasks 一致）
+  team_ready: 'doing',
   in_progress: 'doing',
   pending_acceptance: 'doing',
   completed: 'done',
   closed: 'done',
+}
+
+// 与后端 STATUS_FILTER_ALIASES 保持一致：按「解决中」筛选时一并命中存量 team_ready
+const STATUS_FILTER_ALIASES: Record<string, string[]> = {
+  in_progress: ['in_progress', 'team_ready'],
 }
 
 //「待处理(team_ready)」环节已移除：招募中组队完成后直接进入解决中
@@ -155,7 +161,10 @@ export const taskHandlers = [
         my_role: myMemberMap.get(task.id) ?? (task.leader_id === uid ? '任务队长' : '需求方'),
         my_stage: MY_STAGE_MAP[task.status] ?? 'doing',
       }))
-    if (status) filtered = filtered.filter((task) => task.status === status)
+    if (status) {
+      const matched = STATUS_FILTER_ALIASES[status] ?? [status]
+      filtered = filtered.filter((task) => matched.includes(task.status))
+    }
     if (keyword) filtered = filtered.filter((task) => task.title.includes(keyword) || (task.description || '').includes(keyword) || task.id.includes(keyword))
     return paginatedResponse(paginate(filtered, page, pageSize), page, pageSize, filtered.length)
   }),
@@ -174,7 +183,10 @@ export const taskHandlers = [
       return { ...t, leader_name: leader?.nickname ?? '' }
     })
 
-    if (status) filtered = filtered.filter((t) => t.status === status)
+    if (status) {
+      const matched = STATUS_FILTER_ALIASES[status] ?? [status]
+      filtered = filtered.filter((t) => matched.includes(t.status))
+    }
     if (teamStatus) filtered = filtered.filter((t) => t.team_status === teamStatus)
     if (keyword)
       filtered = filtered.filter(

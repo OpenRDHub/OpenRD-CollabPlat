@@ -7,6 +7,7 @@ import { tasksApi } from '@/api/tasks'
 import { demandsApi } from '@/api/demands'
 import { statsApi } from '@/api/stats'
 import type { PlatformStats } from '@/api/stats'
+import { getTaskStatusMeta, matchesHallKeyword } from '@/utils/hallCards'
 
 const router = useRouter()
 
@@ -50,14 +51,6 @@ interface DemandHallCard {
 const tasksHallData = ref<TaskHallCard[]>([])
 const demandsHallData = ref<DemandHallCard[]>([])
 
-const TASK_STATUS_MAP: Record<string, { label: string; cls: string; progressLabel: string }> = {
-  in_progress: { label: '解决中', cls: 'running', progressLabel: '进行中' },
-  recruiting:  { label: '招募中', cls: 'recruiting', progressLabel: '招募中' },
-  completed:   { label: '已完成', cls: 'done', progressLabel: '已验收' },
-  closed:      { label: '已关闭', cls: 'closed', progressLabel: '已归档' },
-  reviewing:   { label: '审核中', cls: 'running', progressLabel: '审核中' },
-}
-
 const TEAM_STATUS_MAP: Record<string, string> = {
   forming:       '招募中',
   collaborating: '协作中',
@@ -90,7 +83,7 @@ async function loadTasks() {
   try {
     const res = await tasksApi.getList({ page_size: 50 })
     tasksHallData.value = (res.data?.items ?? []).map((t) => {
-      const s = TASK_STATUS_MAP[t.status] ?? { label: '进行中', cls: 'gray', progressLabel: '进行中' }
+      const s = getTaskStatusMeta(t.status)
       return {
         id: t.id,
         title: t.title,
@@ -136,21 +129,11 @@ onMounted(() => {
 
 // 筛选后的数据
 const filteredTasks = computed(() => {
-  const keyword = searchKeyword.value.trim().toLowerCase()
-  return tasksHallData.value.filter(item => {
-    if (!keyword) return true
-    const text = `${item.id} ${item.title} ${item.desc} ${item.status} ${item.team} ${item.progressLabel}`.toLowerCase()
-    return text.includes(keyword)
-  })
+  return tasksHallData.value.filter(item => matchesHallKeyword(item, searchKeyword.value))
 })
 
 const filteredDemands = computed(() => {
-  const keyword = searchKeyword.value.trim().toLowerCase()
-  return demandsHallData.value.filter(item => {
-    if (!keyword) return true
-    const text = `${item.id} ${item.title} ${item.desc} ${item.status} ${item.team} ${item.progressLabel}`.toLowerCase()
-    return text.includes(keyword)
-  })
+  return demandsHallData.value.filter(item => matchesHallKeyword(item, searchKeyword.value))
 })
 
 // 分页数据
