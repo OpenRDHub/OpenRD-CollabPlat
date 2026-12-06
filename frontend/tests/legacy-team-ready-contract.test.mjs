@@ -65,6 +65,22 @@ test('hall keyword search finds historical team_ready cards by displayed status'
   assert.equal(matchesHallKeyword(card, ''), true)
 })
 
+test('hall groups pending_acceptance into 进行中 with active styling', () => {
+  const meta = getTaskStatusMeta('pending_acceptance')
+  assert.deepEqual(meta, { label: '进行中', cls: 'running', progressLabel: '进行中' })
+
+  const card = {
+    id: 'TASK-9002',
+    title: '任务A',
+    desc: '无需额外说明',
+    status: meta.label,
+    team: '协作中',
+    progressLabel: meta.progressLabel,
+  }
+  assert.equal(matchesHallKeyword(card, '进行中'), true)
+  assert.equal(matchesHallKeyword(card, '待验收'), false)
+})
+
 test('HallView reuses the shared status meta and search helper', () => {
   assert.match(hallViewSource, /getTaskStatusMeta\(t\.status\)/)
   assert.match(hallViewSource, /matchesHallKeyword\(item, searchKeyword\.value\)/)
