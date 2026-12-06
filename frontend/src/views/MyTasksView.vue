@@ -22,7 +22,8 @@ interface MyTask {
 
 const STATUS_LABEL: Record<string, string> = {
   recruiting: '待处理',
-  team_ready: '待处理',
+  //「待处理」环节已移除：存量 team_ready 与 in_progress 统一展示为「解决中」
+  team_ready: '解决中',
   in_progress: '解决中',
   pending_acceptance: '解决中',
   completed: '已完成',

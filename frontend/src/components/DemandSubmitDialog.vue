@@ -3,8 +3,9 @@ import { ref, computed } from 'vue'
 import { OrdDialog, OrdInput, OrdTextarea, OrdButton, OrdFileUpload, OrdSelect, useToast } from '@/components/ui'
 import { demandsApi } from '@/api'
 import type { DemandSubmitPayload } from '@/api/demands'
+import { getApiErrorMessage } from '@/utils/apiError'
 
-const props = defineProps<{
+defineProps<{
   open: boolean
 }>()
 
@@ -67,7 +68,7 @@ const handleFileChange = async (files: File[]) => {
       description: file.name,
       variant: 'success',
     })
-  } catch (error) {
+  } catch {
     showToast({
       title: '附件上传失败',
       description: '请重试或联系管理员',
@@ -124,8 +125,8 @@ const handleSubmit = async () => {
 
     emit('submit-success', { title: payload.title, description: payload.description })
     emit('update:open', false)
-  } catch (error: any) {
-    formMessage.value = error.message || '提交失败，请稍后重试'
+  } catch (error) {
+    formMessage.value = getApiErrorMessage(error, '提交失败，请稍后重试')
     showToast({
       title: '提交失败',
       description: formMessage.value,

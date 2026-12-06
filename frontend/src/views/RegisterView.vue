@@ -206,7 +206,7 @@ async function handleSubmit() {
                 <label for="phone">手机号</label>
                 <div class="phone-input-wrapper">
                   <span class="phone-prefix">+86</span>
-                  <OrdInput id="phone" v-model="phone" type="tel" inputmode="numeric" maxlength="11"autocomplete="tel" placeholder="请输入11位手机号" />
+                  <OrdInput id="phone" v-model="phone" type="tel" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="请输入11位手机号" />
                 </div>              
               </div>
               <div class="form-field is-full">

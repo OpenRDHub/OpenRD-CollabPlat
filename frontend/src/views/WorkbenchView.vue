@@ -83,7 +83,45 @@ const auth = useAuthStore()
 const toast = useToast()
 
 // 根据用户角色确定工作台类型
-const activeRole = computed(() => {
+type RoleKey = 'requester' | 'builder' | 'operator' | 'super_admin'
+type TileKey =
+  | 'userManage'
+  | 'permissionManage'
+  | 'systemLog'
+  | 'profile'
+  | 'messageCenter'
+  | 'taskManage'
+  | 'demandManage'
+  | 'myTasks'
+  | 'myDemands'
+
+interface WorkbenchMetric {
+  title: string
+  source: string
+  note: string
+  tone: string
+  suffix?: string
+}
+
+interface WorkbenchRole {
+  title: string
+  description: string
+  tileSummary: string
+  metrics: WorkbenchMetric[]
+  tiles: TileKey[]
+}
+
+interface WorkbenchTile {
+  title: string
+  desc: string
+  badge: string
+  icon: string
+  color: string
+  bg: string
+  route: string
+}
+
+const activeRole = computed<RoleKey>(() => {
   const role = auth.userRole || 'requester'
   if (role === 'super_admin') return 'super_admin'
   if (role === 'operator') return 'operator'
@@ -92,7 +130,7 @@ const activeRole = computed(() => {
 })
 
 // 角色数据配置（严格对齐 demo/all-pages/workbench.html）
-const roleData: Record<string, any> = {
+const roleData: Record<RoleKey, WorkbenchRole> = {
   requester: {
     title: '需求者工作台',
     description: '聚焦你提交的需求进度，快速查看审核、转化与参与工单状态。',
@@ -141,7 +179,7 @@ const roleData: Record<string, any> = {
 }
 
 // 功能卡片目录（严格对齐 demo/all-pages/workbench.html）
-const tileCatalog: Record<string, any> = {
+const tileCatalog: Record<TileKey, WorkbenchTile> = {
   userManage: {
     title: '用户管理',
     desc: '查看、禁用、重置用户状态。',
@@ -233,7 +271,7 @@ const statsLoading = ref(true)
 
 // 当前角色数据
 const currentRole = computed(() => {
-  return roleData[activeRole.value] || roleData.requester
+  return roleData[activeRole.value]
 })
 
 // 按 source 解析真实数值
@@ -249,7 +287,7 @@ function resolveSource(source: string): number | null {
 
 // 渲染用 metrics：加载中显示“加载中”，失败或无源显示“暂无数据”
 const metrics = computed(() => {
-  return (currentRole.value.metrics || []).map((m: any) => {
+  return (currentRole.value.metrics || []).map((m) => {
     const raw = resolveSource(m.source)
     const value = statsLoading.value
       ? '加载中'
@@ -278,7 +316,7 @@ onMounted(async () => {
 })
 
 // 导航到功能页面
-function navigateTo(tile: any) {
+function navigateTo(tile: WorkbenchTile) {
   toast.show({
     title: '已进入',
     description: tile.title,

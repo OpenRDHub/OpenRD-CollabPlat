@@ -112,16 +112,24 @@ loadPersistedAssignments()
 
 const MY_STAGE_MAP: Record<string, string> = {
   recruiting: 'pending',
-  team_ready: 'pending',
+  // 存量 team_ready 在界面上即「解决中」，阶段归入 doing（与后端 list_my_tasks 一致）
+  team_ready: 'doing',
   in_progress: 'doing',
   pending_acceptance: 'doing',
   completed: 'done',
   closed: 'done',
 }
 
+// 与后端 STATUS_FILTER_ALIASES 保持一致：按「解决中」筛选时一并命中存量 team_ready
+const STATUS_FILTER_ALIASES: Record<string, string[]> = {
+  in_progress: ['in_progress', 'team_ready'],
+}
+
+//「待处理(team_ready)」环节已移除：招募中组队完成后直接进入解决中
+//team_ready 仅为存量历史数据保留，界面上即「解决中」，流转能力与 in_progress 一致（含重新招募回退）
 const VALID_STATUS_TRANSITIONS: Record<string, string[]> = {
-  recruiting: ['team_ready', 'closed'],
-  team_ready: ['in_progress', 'closed'],
+  recruiting: ['in_progress', 'closed'],
+  team_ready: ['in_progress', 'pending_acceptance', 'recruiting', 'closed'],
   in_progress: ['pending_acceptance', 'recruiting', 'closed'],
   pending_acceptance: ['completed', 'in_progress', 'closed'],
   completed: [],
@@ -153,7 +161,10 @@ export const taskHandlers = [
         my_role: myMemberMap.get(task.id) ?? (task.leader_id === uid ? '任务队长' : '需求方'),
         my_stage: MY_STAGE_MAP[task.status] ?? 'doing',
       }))
-    if (status) filtered = filtered.filter((task) => task.status === status)
+    if (status) {
+      const matched = STATUS_FILTER_ALIASES[status] ?? [status]
+      filtered = filtered.filter((task) => matched.includes(task.status))
+    }
     if (keyword) filtered = filtered.filter((task) => task.title.includes(keyword) || (task.description || '').includes(keyword) || task.id.includes(keyword))
     return paginatedResponse(paginate(filtered, page, pageSize), page, pageSize, filtered.length)
   }),
@@ -172,7 +183,10 @@ export const taskHandlers = [
       return { ...t, leader_name: leader?.nickname ?? '' }
     })
 
-    if (status) filtered = filtered.filter((t) => t.status === status)
+    if (status) {
+      const matched = STATUS_FILTER_ALIASES[status] ?? [status]
+      filtered = filtered.filter((t) => matched.includes(t.status))
+    }
     if (teamStatus) filtered = filtered.filter((t) => t.team_status === teamStatus)
     if (keyword)
       filtered = filtered.filter(
@@ -269,11 +283,11 @@ export const taskHandlers = [
     if (!(VALID_STATUS_TRANSITIONS[task.status] || []).includes(nextStatus)) {
       return errorResponse('INVALID_STATUS_TRANSITION', `不允许从 ${task.status} 变更到 ${nextStatus}`, 400)
     }
-    if (task.status === 'in_progress' && nextStatus === 'recruiting') {
+    if (['in_progress', 'team_ready'].includes(task.status) && nextStatus === 'recruiting') {
       const reason = typeof body.reason === 'string' ? body.reason.trim() : ''
       if (!reason || reason.length > 500) return errorResponse('INVALID_REASON', '重新开放招募原因须为 1 至 500 个字符', 400)
       addSystemLog({ module: 'task', action: 'task.reopen_recruitment', target: task.id,
-        result: 'success', risk_level: 'low', note: `in_progress -> recruiting; ${task.team_status} -> forming; ${reason}` })
+        result: 'success', risk_level: 'low', note: `${task.status} -> recruiting; ${task.team_status} -> forming; ${reason}` })
     }
     task.status = nextStatus
     task.team_status = ({
@@ -293,7 +307,7 @@ export const taskHandlers = [
     const body = (await request.json()) as Record<string, unknown>
     const task = tasks.find((t) => t.id === params.task_id)
     if (!task || task.is_deleted) return errorResponse('NOT_FOUND', '任务不存在', 404)
-    if (!['in_progress', 'pending_acceptance'].includes(task.status)) {
+    if (!['in_progress', 'pending_acceptance', 'team_ready'].includes(task.status)) {
       return errorResponse('INVALID_TASK_STATUS', '当前状态不允许提交进度', 400)
     }
     if (!('expected_updated_at' in body)) {
@@ -383,6 +397,11 @@ export const taskHandlers = [
   http.post('/api/v1/tasks/:task_id/join-applications', async ({ params, request }) => {
     const taskId = params.task_id as string
     const body = (await request.json()) as { role: string; skills?: string[]; reason?: string; message?: string }
+    const targetTask = tasks.find((t) => t.id === taskId)
+    // 与后端一致：仅 recruiting 与存量 team_ready 接受申请，普通 in_progress 拒绝
+    if (targetTask && !['recruiting', 'team_ready'].includes(targetTask.status)) {
+      return errorResponse('INVALID_TASK_STATUS', '当前任务状态不接受申请', 400)
+    }
     if (taskMembers.some((member) => member.task_id === taskId && member.user_id === currentUserId && member.status === 'active')) {
       return errorResponse('ALREADY_MEMBER', '已是任务成员', 409)
     }
@@ -428,12 +447,8 @@ export const taskHandlers = [
       }
       const task = tasks.find((t) => t.id === taskId)
       if (task) {
-        const activeCount = taskMembers.filter((m) => m.task_id === taskId && m.status === 'active').length
-        const recruitingProgress = Math.min(activeCount * 25, 100)
-        if (recruitingProgress >= 100 && task.status === 'recruiting') {
-          task.status = 'team_ready'
-          task.team_status = 'collaborating'
-        }
+        // #73：审批只处理成员关系，不自动推进任务状态；
+        // 结束招募由队长手动通过状态变更确认，任务保持 recruiting 继续接受申请。
         task.updated_at = new Date().toISOString()
         saveTasks()
       }

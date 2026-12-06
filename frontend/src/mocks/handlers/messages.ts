@@ -32,7 +32,7 @@ function loadPersistedState() {
 function persistState(id: string, patch: PersistedState) {
   const raw = sessionStorage.getItem(STORAGE_KEY)
   const map: Record<string, PersistedState> = raw ? JSON.parse(raw) : {}
-  map[id] = { ...(map[id] ?? {}), ...patch }
+  map[id] = { ...map[id], ...patch }
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(map))
 }
 
