@@ -1,3 +1,5 @@
+**简体中文** · [English](README.en.md)
+
 # OpenRD 罕见病运营管理平台
 
 OpenRD 是面向罕见病社区的协作平台。平台让需求者提交真实问题，由产品经理评估、沟通并转化为任务，再由共建者参与任务开发和团队协作，最终帮助罕见病患者或家属解决具体问题。
@@ -12,9 +14,11 @@ OpenRD 是面向罕见病社区的协作平台。平台让需求者提交真实�
 - `frontend/` 是 Vue 3 + Vite + TypeScript 应用，包含路由、状态管理、API 客户端、业务页面和 MSW 模拟接口。
 - `backend/` 是 FastAPI + SQLAlchemy 异步 API 服务，使用 PostgreSQL、Redis、Alembic 和 JWT。
 - `backend/alembic/versions/` 已包含用户、需求、任务、团队、消息、日志和文件相关迁移。
-- `backend/tests/` 当前主要覆盖健康检查和认证流程，核心业务测试仍需补充。
+- `backend/tests/` 覆盖认证、权限、需求、任务、团队、文件等核心业务，CI 在真实 PostgreSQL 上运行。
 
-当前仍处于开发联调阶段，不应直接视为生产就绪。前端开发环境默认连接真实后端；只有显式设置 `VITE_ENABLE_MOCK=true` 时才启用 MSW。部分跨端接口仍需统一，仓库也尚未提供完整的 CI/CD、生产监控和备份恢复方案。
+当前仍处于开发联调阶段，不应直接视为生产就绪。前端开发环境默认连接真实后端；只有显式设置 `VITE_ENABLE_MOCK=true` 时才启用 MSW。部分跨端接口仍需统一。仓库已有 CI（格式、脱敏、无障碍、预构建、测试等检查，见 [docs/review/README.md](docs/review/README.md)），但还没有自动部署、生产监控和备份恢复方案。
+
+贡献方法和审查规则见 [docs/review/README.md](docs/review/README.md) 和 [docs/review/checklist.md](docs/review/checklist.md)。中文或英文的 issue 和 PR 都欢迎。
 
 ## 仓库结构约定
 
@@ -140,4 +144,4 @@ VITE_ENABLE_MOCK=true
 
 ## 许可证
 
-待定。
+[MIT](LICENSE)
