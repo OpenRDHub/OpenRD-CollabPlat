@@ -1,4 +1,5 @@
-<!-- 中文或英文都可以 / Chinese or English are both fine -->
+<!-- 中文或英文都可以，不要求中英对照。标题用英文类型前缀，例如 fix(tasks): ……；改动影响外部贡献者时，在开头加 1–3 行英文摘要。详见 docs/review/README.md
+     Chinese or English are both fine; no need for both. Start the title with a type prefix, e.g. fix(tasks): ...; if the change affects outside contributors, add a 1–3 line English summary at the top. See docs/review/README.en.md -->
 
 ## 改了什么 / What changed
 

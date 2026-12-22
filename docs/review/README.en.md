@@ -39,6 +39,20 @@ AI review results are advisory. Merging still requires approval from a code owne
 - One PR does one thing. If a PR changes more than about 600 lines (excluding lockfiles and generated files), explain in the PR why it can't be split.
 - When several PRs touch the same files, describe the dependencies and the suggested merge order.
 
+## Language for titles, descriptions, and commits
+
+Chinese or English are both fine; you don't need to write both. We suggest:
+
+| Item | How | Example |
+|---|---|---|
+| PR title | An English type prefix (`feat`, `fix`, `docs`, `ci`, `chore`, `refactor`, `test`) followed by a description in Chinese or English. Don't write titles in both languages: they get too long and are cut off in lists | `fix(tasks): keep recruitment open after approval` |
+| PR description | Follow the PR template, in whichever language you're most comfortable with | — |
+| English summary | If the change affects outside contributors (CI, review rules, docs, accessibility, newcomer tasks), add a 1–3 line English summary at the top of a Chinese description | `> **English summary**: ...` |
+| Commit messages | Same format as PR titles | `fix(mocks): keep recruitment open after approvals` |
+| Review comments | In the language of the PR description, citing rule IDs | `[PRIV-5] This endpoint is reachable without signing in...` |
+
+If you write in English, you don't need to add Chinese; reviewers will reply in English.
+
 ## When CI fails
 
 Branch protection only requires one check, `ci-ok`, which aggregates the jobs below. Open the failed job on the PR page to see the reason. CI messages are bilingual (Chinese and English).
