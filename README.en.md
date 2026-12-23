@@ -2,9 +2,9 @@
 
 # OpenRD Collaboration Platform
 
-The OpenRD Collaboration Platform ([openrd.info](https://openrd.info)) connects real needs from people living with rare diseases, and their families, with volunteers who can build solutions for them. It is maintained by [OpenRD](https://github.com/OpenRDHub), an open-source rare-disease community where patients, developers, researchers, designers, and clinicians work together.
+The OpenRD Collaboration Platform connects real needs from people living with rare diseases, and their families, with volunteers who can build solutions for them. It is maintained by [OpenRD](https://github.com/OpenRDHub), an open-source rare-disease community where patients, developers, researchers, designers, and clinicians work together.
 
-> **Status:** live at [openrd.info](https://openrd.info) and under active development.
+> **Status:** under active development. The public site (openrd.info) is temporarily unavailable.
 > The user interface and most product documents are in Chinese, because the patients and families who use the platform are in China. The code, the contribution guides, and the review rules are available in English, and **contributions in English or Chinese are equally welcome**.
 
 ## What the platform does
