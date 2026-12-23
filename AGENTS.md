@@ -55,7 +55,7 @@ python3 scripts/check_forbidden_files.py --base "$(git merge-base origin/develop
 
 ## Conventions
 
-- Commit messages: English [Conventional Commits](https://www.conventionalcommits.org/), e.g. `fix(tasks): keep recruitment open after approval`.
+- Commit messages: same format as PR titles, an English [Conventional Commits](https://www.conventionalcommits.org/) type prefix with a Chinese or English description, e.g. `fix(tasks): keep recruitment open after approval`. See "Language for titles, descriptions, and commits" in `docs/review/README.en.md`.
 - PR titles: an English type prefix with a Chinese or English description, e.g. `fix(tasks): 审批成员加入后保持招募开放`. PR descriptions may be in Chinese or English.
 - Never commit `.env`, archives, `node_modules`, `.venv`, build caches, or AI working notes. CI blocks them.
 - Model changes need an Alembic migration, and the PR must state the release order.
