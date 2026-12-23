@@ -1,0 +1,140 @@
+{
+  "src/components/DemandSubmitDialog.vue": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/components/TopNavbar.vue": {
+    "vuejs-accessibility/click-events-have-key-events": {
+      "count": 1
+    },
+    "vuejs-accessibility/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/components/ui/file-upload/OrdFileUpload.vue": {
+    "vuejs-accessibility/click-events-have-key-events": {
+      "count": 1
+    },
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    },
+    "vuejs-accessibility/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/components/ui/input/OrdInput.vue": {
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    }
+  },
+  "src/components/ui/input/OrdTextarea.vue": {
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    }
+  },
+  "src/components/ui/search-box/OrdSearchBox.vue": {
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    }
+  },
+  "src/views/DemandDetailView.vue": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 9
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "vuejs-accessibility/label-has-for": {
+      "count": 7
+    },
+    "vuejs-accessibility/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/views/DemandManagementView.vue": {
+    "vuejs-accessibility/label-has-for": {
+      "count": 6
+    }
+  },
+  "src/views/ForgotPasswordView.vue": {
+    "vue/no-parsing-error": {
+      "count": 1
+    }
+  },
+  "src/views/HallView.vue": {
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    }
+  },
+  "src/views/MessagesView.vue": {
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    }
+  },
+  "src/views/MyDemandsView.vue": {
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    }
+  },
+  "src/views/OnboardingView.vue": {
+    "vuejs-accessibility/form-control-has-label": {
+      "count": 1
+    },
+    "vuejs-accessibility/label-has-for": {
+      "count": 1
+    }
+  },
+  "src/views/PermissionManagementView.vue": {
+    "vuejs-accessibility/label-has-for": {
+      "count": 4
+    }
+  },
+  "src/views/ProfileView.vue": {
+    "vuejs-accessibility/label-has-for": {
+      "count": 9
+    }
+  },
+  "src/views/RegisterView.vue": {
+    "vue/no-parsing-error": {
+      "count": 1
+    }
+  },
+  "src/views/TaskDetailView.vue": {
+    "vue/no-unused-vars": {
+      "count": 1
+    },
+    "vuejs-accessibility/label-has-for": {
+      "count": 15
+    }
+  },
+  "src/views/TaskManagementView.vue": {
+    "vuejs-accessibility/label-has-for": {
+      "count": 9
+    }
+  },
+  "src/views/TeamDetailView.vue": {
+    "vuejs-accessibility/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/views/UserManagementView.vue": {
+    "vuejs-accessibility/label-has-for": {
+      "count": 7
+    }
+  },
+  "src/views/WorkbenchView.vue": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 4
+    },
+    "vuejs-accessibility/click-events-have-key-events": {
+      "count": 1
+    },
+    "vuejs-accessibility/no-static-element-interactions": {
+      "count": 1
+    }
+  }
+}

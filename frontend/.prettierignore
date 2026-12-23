@@ -1,0 +1,6 @@
+# 不格式化的文件
+dist/
+coverage/
+public/mockServiceWorker.js
+eslint-suppressions.json
+package-lock.json

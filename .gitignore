@@ -26,7 +26,15 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 
-#zip
-.zip
-.7z
-.tar
+# 压缩包（以前写成 .zip，只能匹配名字就叫 .zip 的文件）
+*.zip
+*.7z
+*.rar
+*.tar
+*.tgz
+*.tar.gz
+
+# 缓存和虚拟环境
+.vite/
+.venv/
+__pycache__/

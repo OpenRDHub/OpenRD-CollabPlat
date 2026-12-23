@@ -1,0 +1,259 @@
+# 统一 CI
+#
+# 分支保护里只需要把 "ci-ok" 设为必须通过的检查：
+# 它汇总下面所有任务的结果，按改动范围被跳过的任务算通过，失败或被取消的任务算不通过。
+# 这样新增或拆分任务时，不用再改分支保护设置。
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一个 PR 推了新提交，就取消旧的运行；推送到 develop/main 的运行不取消
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: 判断改动范围 / Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      # 只有 PR 按目录跳过任务；推送到 develop/main 和手动触发时全部运行
+      backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
+      frontend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.frontend == 'true' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+
+  guard:
+    name: 安全护栏 / Guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: 检查禁止提交的文件 / Forbidden files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/check_forbidden_files.py ${BASE_SHA:+--base "$BASE_SHA"}
+
+      # 只查本次新增的行和文件：手机号、身份证号、微信号、邮箱、病历号、病历和证件图片、医学影像。
+      # 输出会打码，不会把个人信息写进公开的日志。
+      - name: 脱敏检查 / Personal data check
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/check_pii.py --base "$BASE_SHA"
+
+      - name: 检查审查规则是否同步 / Review rules in sync
+        run: python3 scripts/sync_review_guidelines.py --check
+
+      # 直接使用 gitleaks 命令行（MIT 许可）。gitleaks-action 用于组织仓库时需要申请许可证。
+      - name: 扫描密钥 / Secret scan (gitleaks)
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: |
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          # 只扫描本次 PR 或本次推送新增的提交
+          if [ "$EVENT" = "pull_request" ]; then
+            RANGE="${PR_BASE}..${PR_HEAD}"
+          elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            RANGE="${PUSH_BEFORE}..${SHA}"
+          else
+            RANGE="-1"
+          fi
+          ./gitleaks git . --log-opts="$RANGE" --redact --no-banner --verbose
+
+  dependency-review:
+    name: 依赖审查 / Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+
+  # 仓库里多数旧文件还没格式化过，所以只检查本次改动的文件。
+  # 以后做一次全仓库格式化后，可以改成检查全部文件。
+  format:
+    name: 格式和 oxlint / Format & oxlint (changed files)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 安装前端依赖 / Install frontend deps
+        working-directory: frontend
+        run: npm ci
+      - name: 检查格式和 oxlint / Check format & oxlint
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/check_changed_files.sh "$BASE_SHA"
+
+  backend:
+    name: 后端 / Backend
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: openrd
+          POSTGRES_PASSWORD: openrd
+          POSTGRES_DB: openrd_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openrd"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      APP_ENV: testing
+      DATABASE_URL: postgresql+asyncpg://openrd:openrd@localhost:5432/openrd_test
+      REDIS_URL: redis://localhost:6379/0
+      JWT_SECRET_KEY: ci-only-secret-key-do-not-use-in-production # gitleaks:allow
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: 安装依赖 / Install deps
+        run: uv sync
+      - name: Ruff
+        run: uv run ruff check .
+      - name: 在全新数据库上执行迁移 / Migrate a fresh database
+        run: uv run alembic upgrade head
+      - name: 测试 / Tests
+        run: uv run pytest
+
+  frontend:
+    name: 前端 / Frontend
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VITE_ENABLE_MOCK: "false"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 安装依赖 / Install deps
+        run: npm ci
+      - name: 类型检查 / Type check
+        run: npm run type-check
+      # 包含无障碍规则（eslint-plugin-vuejs-accessibility）。
+      # 已有的问题记录在 eslint-suppressions.json 里，只有新引入的问题会失败。
+      # 修好旧问题后要运行 npx eslint . --prune-suppressions，并提交更新后的文件，否则这一步也会失败。
+      - name: ESLint（含无障碍规则）/ ESLint incl. accessibility
+        run: npx eslint .
+      - name: 契约测试 / Contract tests
+        run: npm run test:contract
+      - name: 移动端规则测试 / Mobile layout tests
+        run: npm run test:responsive
+      - name: 预构建 / Pre-build
+        run: npm run build-only
+      - name: 生产包检查 / Bundle checks
+        run: npm run test:bundle-contract
+      - name: 记录构建产物大小 / Report bundle size
+        run: |
+          {
+            echo "### 前端构建产物 / Frontend bundle"
+            echo
+            echo "| 文件 / File | 大小 / Size |"
+            echo "|---|---|"
+            find dist/assets -type f \( -name '*.js' -o -name '*.css' \) -printf '%s %P\n' \
+              | sort -rn | head -10 | awk '{printf "| %s | %.1f KB |\n", $2, $1/1024}'
+            echo
+            echo "合计 / Total: $(du -sh dist | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # develop 上每次合并都保存一份构建好的前端，部署时可以直接用这份，不用再在本地构建
+      - name: 保存构建产物 / Save build artifact
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-${{ github.sha }}
+          path: frontend/dist
+          retention-days: 14
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [changes, guard, dependency-review, format, backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 汇总结果 / Summarize
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "$NEEDS"
+          if [ "$FAILED" = "true" ]; then
+            echo "有任务失败或被取消，见上面的结果。/ Some jobs failed or were cancelled; see above."
+            exit 1
+          fi
+          echo "所有任务已通过，或按改动范围跳过。/ All jobs passed or were skipped by path."
