@@ -1,0 +1,32 @@
+# 代码负责人 / Code owners
+#
+# 改动下面这些路径的 PR，会自动请对应的人审查。develop 分支开启了"需要代码负责人批准"，
+# 所以列在这里的人中至少要有一位批准，PR 才能合并。
+# PRs touching these paths automatically request review from the listed owners. develop
+# requires code-owner approval, so at least one of them must approve before merging.
+#
+# mattheliu 是主审，负责审核和测试；其他人是后备。列出的人里任意一位批准就能合并，
+# 所以主审忙的时候，或者 PR 是主审自己提的（作者不能批准自己的 PR），由后备审查。
+# mattheliu is the main reviewer (review and testing); the others are backups. Approval
+# from any one listed owner is enough, so backups review when the main reviewer is busy
+# or is the author (authors cannot approve their own PRs).
+#
+# 列出的账号必须对本仓库有写权限；同一路径匹配多行时，以最后一行为准。
+# Listed accounts need write access; when several lines match, the last one wins.
+
+# 默认 / Default
+*                         @mattheliu @aerowong-star @ergou-yu
+
+# 后端 / Backend
+/backend/                 @mattheliu @aerowong-star @7envi @ergou-yu
+/backend/alembic/         @mattheliu @aerowong-star @ergou-yu
+
+# 前端 / Frontend
+/frontend/                @mattheliu @aerowong-star @7envi @ergou-yu
+
+# CI、审查规则和仓库配置 / CI, review rules, and repository config
+/.github/                 @mattheliu @aerowong-star @ergou-yu
+/docs/review/             @mattheliu @aerowong-star @ergou-yu
+/AGENTS.md                @mattheliu @aerowong-star @ergou-yu
+/CLAUDE.md                @mattheliu @aerowong-star @ergou-yu
+/scripts/                 @mattheliu @aerowong-star @ergou-yu
